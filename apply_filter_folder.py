@@ -13,7 +13,7 @@ import argparse
 import json
 from pathlib import Path
 
-from apply_eq_with_python import build_filterbank, process_file
+from src.apply_eq_with_python import build_filterbank, process_file
 
 
 def parse_args() -> argparse.Namespace:

@@ -33,26 +33,27 @@ python3 -m venv venv
 pip install -r requirements.txt
 ```
 
-### Reproduce the latest (parametric-only, robust) pipeline
+### Reproduce the latest (parametric-only, resonance-focused) pipeline
 
-Use `median` (or `mean`) aggregation across all matched pairs to produce a robust correction curve that generalises
-better across captures. Use `reference` only when you intentionally want to optimize for a single capture.
+This is the exact flow used for the latest **parametric-only** exports (prioritizes the `M5_5` capture resonance around ~94 Hz).
 
 ```bash
-# 1) Analyze capture pairs and export a median correction curve (high-res, no smoothing keeps the 94 Hz
-# resonance intact while aggregating across takes).
+# 1) Analyze capture pairs and export a correction curve from the desired reference pair
+#    High-res + no smoothing keeps the 94 Hz resonance intact in the target curve.
 python3 analyze_captures.py \
 	--spk-dir data --res-dir data \
 	--spk-prefix "[Spk]" --res-prefix "[Res]" \
 	--output-dir docs \
-	--curve-out correction_curve_res_median_hi_res.json \
-	--curve-mode median \
+	--curve-out correction_curve_ref_m5_5_hi_res.json \
+	--curve-mode reference --curve-reference "M5 5" \
 	--nperseg 16384 \
 	--smooth-sigma 0
 
-# 2) Fit the parametric EQ from that aggregated curve
+# 2) Fit the parametric EQ from that curve
+#    - 18 bands gives enough flexibility to match both the low resonance and the highs.
+#    - focus-strength > 1 prioritizes matching 70–140 Hz.
 python3 generate_optimal_parametric_eq.py \
-	--curve correction_curve_res_median_hi_res.json \
+	--curve correction_curve_ref_m5_5_hi_res.json \
 	--n-bands 18 \
 	--focus-low 70 --focus-high 140 --focus-strength 4 \
 	--output eq_settings.json

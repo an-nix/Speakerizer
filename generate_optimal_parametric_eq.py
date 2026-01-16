@@ -331,7 +331,7 @@ def main() -> None:
             best_bands = bands
 
     if best_bands is None:
-        raise RuntimeError("Impossible de générer les bandes")
+        raise RuntimeError("Unable to generate bands")
 
     payload = {"bands": best_bands, "sample_rate": 48000, "description": "Parametric EQ to transform [Res] to [Spk]"}
     Path(args.output).write_text(json.dumps(payload, indent=2))

@@ -17,7 +17,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 
 class CaptureAnalyzer:
-    """Compare des paires [Spk]/[Res] et exporte une courbe de correction."""
+    """Compare [Spk]/[Res] pairs and export a correction curve."""
 
     def __init__(self, sample_rate: int = 48000, nperseg: int = 4096, smooth_sigma: float = 5.0):
         self.sample_rate = sample_rate
@@ -44,7 +44,7 @@ class CaptureAnalyzer:
         sr_spk, spk = self._load_capture(spk_file)
         sr_res, res = self._load_capture(res_file)
         if sr_spk != sr_res:
-            raise ValueError(f"Sample rates différents ({sr_spk} vs {sr_res})")
+            raise ValueError(f"Sample rates differ ({sr_spk} vs {sr_res})")
 
         freqs, resp_spk = self._frequency_response(spk, sr_spk, nperseg=self.nperseg)
         _, resp_res = self._frequency_response(res, sr_res, nperseg=self.nperseg)
@@ -64,7 +64,7 @@ class CaptureAnalyzer:
 
     def plot(self, label: str, output: Path) -> None:
         if label not in self.results:
-            raise KeyError(f"Pas de résultats pour {label}")
+            raise KeyError(f"No results for {label}")
         data = self.results[label]
         freqs = data["freqs"]
         fig, axes = plt.subplots(3, 1, figsize=(12, 10))
@@ -89,7 +89,7 @@ class CaptureAnalyzer:
             smoothed = data["difference"]
         axes[2].semilogx(freqs, data["difference"], alpha=0.3, label="Original", color="red")
         axes[2].semilogx(freqs, smoothed, label="Smoothed", color="darkred", linewidth=2)
-        axes[2].set_xlabel("Fréquence (Hz)")
+        axes[2].set_xlabel("Frequency (Hz)")
         axes[2].set_ylabel("Δ (dB)")
         axes[2].grid(True, alpha=0.3)
         axes[2].legend()
@@ -118,9 +118,9 @@ class CaptureAnalyzer:
         for label in labels:
             data = self.results[label]
             if data["sample_rate"] != sample_rate:
-                raise ValueError("Sample rate incohérent entre paires")
+                raise ValueError("Inconsistent sample rate between pairs")
             if len(data["freqs"]) != len(freqs) or not np.allclose(data["freqs"], freqs):
-                raise ValueError("Axes de fréquences incohérents entre paires")
+                raise ValueError("Inconsistent frequency axes between pairs")
             diffs.append(data["difference"])
         diff_stack = np.vstack(diffs)
 
@@ -141,7 +141,7 @@ class CaptureAnalyzer:
             aggregate = np.median(diff_stack, axis=0)
             desc = "Median curve (median) [Res] → [Spk]"
         else:
-            raise ValueError("mode doit être 'mean', 'median' ou 'reference'")
+            raise ValueError("mode must be 'mean', 'median' or 'reference'")
 
         if self.smooth_sigma > 0:
             smoothed = gaussian_filter1d(aggregate, sigma=self.smooth_sigma)
@@ -193,8 +193,8 @@ def main() -> None:
     import argparse
 
     parser = argparse.ArgumentParser(description="Analyze [Spk]/[Res] pairs")
-    parser.add_argument("--spk-dir", default="data", help="Dossier contenant les fichiers [Spk]")
-    parser.add_argument("--res-dir", default="data", help="Dossier contenant les fichiers [Res]")
+    parser.add_argument("--spk-dir", default="data", help="Directory containing [Spk] files")
+    parser.add_argument("--res-dir", default="data", help="Directory containing [Res] files")
     parser.add_argument("--spk-prefix", default="[Spk]", help="Speaker file prefix")
     parser.add_argument("--res-prefix", default="[Res]", help="Load file prefix")
     parser.add_argument("--output-dir", default="docs", help="Output folder for plots")
@@ -224,14 +224,14 @@ def main() -> None:
     spk_dir = Path(args.spk_dir)
     res_dir = Path(args.res_dir)
     if not spk_dir.exists():
-        raise FileNotFoundError(f"Dossier '{spk_dir}' introuvable")
+        raise FileNotFoundError(f"Directory '{spk_dir}' not found")
     if not res_dir.exists():
-        raise FileNotFoundError(f"Dossier '{res_dir}' introuvable")
+        raise FileNotFoundError(f"Directory '{res_dir}' not found")
 
     analyzer = CaptureAnalyzer(nperseg=args.nperseg, smooth_sigma=args.smooth_sigma)
     pairs = find_pairs(spk_dir, res_dir, args.spk_prefix, args.res_prefix)
     if not pairs:
-        raise RuntimeError("Aucune paire [Spk]/[Res] trouvée")
+        raise RuntimeError("No [Spk]/[Res] pairs found")
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -243,7 +243,7 @@ def main() -> None:
 
     if not args.no_export:
         analyzer.export_correction(Path(args.curve_out), mode=args.curve_mode, reference=args.curve_reference)
-        print(f"Analyse terminée. Utilisez {args.curve_out} pour la suite.")
+        print(f"Analysis complete. Use {args.curve_out} for next steps.")
 
 
 if __name__ == "__main__":
