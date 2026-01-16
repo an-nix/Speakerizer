@@ -150,7 +150,7 @@ def process_file(
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Applique une correction paramétrique aux captures [Res]")
-    parser.add_argument("--input-dir", default="captures", help="Dossier d'entrée")
+    parser.add_argument("--input-dir", default="data", help="Dossier d'entrée")
     parser.add_argument("--pattern", default="[Res]*.wav", help="Motif de fichiers")
     parser.add_argument("--output-dir", default="nam_ready", help="Dossier de sortie")
     parser.add_argument("--eq-config", default="eq_settings.json", help="Paramètres EQ paramétrique")

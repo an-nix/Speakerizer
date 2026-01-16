@@ -3,7 +3,7 @@ __pycache__/
 *.pyc
 
 # Large audio datasets / renders (reproducible, don't commit)
-captures/
+data/
 nam_ready*/
 nam_ready/
 docs/

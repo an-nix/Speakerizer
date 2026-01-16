@@ -2,7 +2,7 @@
 
 This repository now holds both the raw capture set and the rebuilt tooling needed to transform resistive captures into NAM-ready speaker equivalents.
 
-- `captures/` — Paired WAV files recorded with both the real speaker (`[Spk]`) and the resistive load (`[Res]`). All files are 24-bit PCM, 48 kHz mono.
+- `data/` — Paired WAV files recorded with both the real speaker (`[Spk]`) and the resistive load (`[Res]`). All files are 24-bit PCM, 48 kHz mono.
 - `docs/` — Additional background notes on the recommended correction workflow.
 - Python utilities — See below for usage.
 
@@ -19,7 +19,7 @@ Pairs share the same suffix, which makes it easy to build lookup tables or scrip
 
 | Script | Purpose |
 | ------ | ------- |
-| `analyze_captures.py` | Scans `captures/`, matches `[Spk]/[Res]` pairs, plots their spectral deltas, and exports `correction_curve.json`. |
+| `analyze_captures.py` | Scans `data/`, matches `[Spk]/[Res]` pairs, plots their spectral deltas, and exports `correction_curve.json`. |
 | `generate_optimal_parametric_eq.py` | Fits an N-band parametric EQ preset (`eq_settings.json`) to a correction curve using the *actual biquad responses*. |
 | `apply_eq_with_python.py` | Applies the parametric EQ to every `[Res]*.wav` file and exports NAM-compatible WAVs. |
 
@@ -41,7 +41,7 @@ This is the exact flow used for the latest **parametric-only** exports (prioriti
 # 1) Analyze capture pairs and export a correction curve from the desired reference pair
 #    High-res + no smoothing keeps the 94 Hz resonance intact in the target curve.
 python3 analyze_captures.py \
-	--spk-dir captures --res-dir captures \
+	--spk-dir data --res-dir data \
 	--spk-prefix "[Spk]" --res-prefix "[Res]" \
 	--output-dir docs \
 	--curve-out correction_curve_ref_m5_5_hi_res.json \
@@ -60,13 +60,13 @@ python3 generate_optimal_parametric_eq.py \
 
 # 3) Apply param EQ to every [Res] capture
 python3 apply_eq_with_python.py \
-	--input-dir captures \
+	--input-dir data \
 	--output-dir nam_ready_param_only \
 	--eq-config eq_settings.json
 
 # 4) (Optional) Re-analyze corrected vs speaker references
 python3 analyze_captures.py \
-	--spk-dir captures --res-dir nam_ready_param_only \
+	--spk-dir data --res-dir nam_ready_param_only \
 	--spk-prefix "[Spk]" --res-prefix "[Res_PyEQ]" \
 	--output-dir docs \
 	--tag param_only \

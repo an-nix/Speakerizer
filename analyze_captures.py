@@ -194,8 +194,8 @@ def main() -> None:
     import argparse
 
     parser = argparse.ArgumentParser(description="Analyse des paires [Spk]/[Res]")
-    parser.add_argument("--spk-dir", default="captures", help="Dossier contenant les fichiers [Spk]")
-    parser.add_argument("--res-dir", default="captures", help="Dossier contenant les fichiers [Res]")
+    parser.add_argument("--spk-dir", default="data", help="Dossier contenant les fichiers [Spk]")
+    parser.add_argument("--res-dir", default="data", help="Dossier contenant les fichiers [Res]")
     parser.add_argument("--spk-prefix", default="[Spk]", help="Préfixe des fichiers haut-parleur")
     parser.add_argument("--res-prefix", default="[Res]", help="Préfixe des fichiers charge")
     parser.add_argument("--output-dir", default="docs", help="Dossier de sortie pour les graphes")
