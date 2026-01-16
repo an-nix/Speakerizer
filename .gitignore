@@ -11,6 +11,10 @@ docs/
 # Generated audio kernels (keep npz/json, ignore wav exports)
 res_to_spk_fir*.wav
 
+# Generated curves / presets (keep eq_settings.json tracked)
+correction_curve*.json
+eq_settings_param_only_*.json
+
 # OS/editor
 .DS_Store
 .vscode/

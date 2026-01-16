@@ -56,20 +56,20 @@ python3 generate_optimal_parametric_eq.py \
 	--curve correction_curve_ref_m5_5_hi_res.json \
 	--n-bands 18 \
 	--focus-low 70 --focus-high 140 --focus-strength 4 \
-	--output eq_settings_param_only_18_biquadfit_ref_m5_5_hires_focus_v2.json
+	--output eq_settings.json
 
 # 3) Apply param EQ to every [Res] capture
 python3 apply_eq_with_python.py \
 	--input-dir captures \
-	--output-dir nam_ready_param_only_18_biquadfit_ref_m5_5_hires_focus_v2 \
-	--eq-config eq_settings_param_only_18_biquadfit_ref_m5_5_hires_focus_v2.json
+	--output-dir nam_ready_param_only \
+	--eq-config eq_settings.json
 
 # 4) (Optional) Re-analyze corrected vs speaker references
 python3 analyze_captures.py \
-	--spk-dir captures --res-dir nam_ready_param_only_18_biquadfit_ref_m5_5_hires_focus_v2 \
+	--spk-dir captures --res-dir nam_ready_param_only \
 	--spk-prefix "[Spk]" --res-prefix "[Res_PyEQ]" \
 	--output-dir docs \
-	--tag param_only_18_biquadfit_ref_m5_5_hires_focus_v2 \
+	--tag param_only \
 	--no-export
 ```
 
