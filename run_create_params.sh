@@ -6,8 +6,8 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PY="$ROOT_DIR/venv/bin/python"
-ANALYZE="$ROOT_DIR/analyze_captures.py"
-GENEQ="$ROOT_DIR/generate_optimal_parametric_eq.py"
+ANALYZE="$ROOT_DIR/src/analyze_captures.py"
+GENEQ="$ROOT_DIR/src/generate_optimal_parametric_eq.py"
 CAPTURE_DIR="$ROOT_DIR/data/capture"
 
 echo "Cleaning old analysis plots..."

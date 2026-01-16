@@ -6,8 +6,8 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PY="$ROOT_DIR/venv/bin/python"
-APPLY="$ROOT_DIR/apply_eq_with_python.py"
-ANALYZE="$ROOT_DIR/analyze_captures.py"
+APPLY="$ROOT_DIR/src/apply_eq_with_python.py"
+ANALYZE="$ROOT_DIR/src/analyze_captures.py"
 CAPTURE_DIR="$ROOT_DIR/data/capture"
 OUTPUT_DIR="$ROOT_DIR/output"
 mkdir -p "$OUTPUT_DIR"
