@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.pyc
+
+# Large audio datasets / renders (reproducible, don't commit)
+captures/
+nam_ready*/
+nam_ready/
+docs/
+
+# Generated audio kernels (keep npz/json, ignore wav exports)
+res_to_spk_fir*.wav
+
+# OS/editor
+.DS_Store
+.vscode/
