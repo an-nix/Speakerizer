@@ -19,8 +19,10 @@ import matplotlib.pyplot as plt  # noqa: E402
 class CaptureAnalyzer:
     """Compare des paires [Spk]/[Res] et exporte une courbe de correction."""
 
-    def __init__(self, sample_rate: int = 48000):
+    def __init__(self, sample_rate: int = 48000, nperseg: int = 4096, smooth_sigma: float = 5.0):
         self.sample_rate = sample_rate
+        self.nperseg = int(nperseg)
+        self.smooth_sigma = float(smooth_sigma)
         self.results: dict[str, dict[str, np.ndarray | float]] = {}
 
     @staticmethod
@@ -33,8 +35,8 @@ class CaptureAnalyzer:
         return sr, audio / peak
 
     @staticmethod
-    def _frequency_response(audio: np.ndarray, sample_rate: int, nperseg: int = 4096) -> tuple[np.ndarray, np.ndarray]:
-        freqs, psd = signal.welch(audio, fs=sample_rate, nperseg=nperseg, scaling="spectrum", average="mean")
+    def _frequency_response(audio: np.ndarray, sample_rate: int, nperseg: int) -> tuple[np.ndarray, np.ndarray]:
+        freqs, psd = signal.welch(audio, fs=sample_rate, nperseg=int(nperseg), scaling="spectrum", average="mean")
         return freqs, 10 * np.log10(psd + 1e-12)
 
     def compare_pair(self, spk_file: Path, res_file: Path, label: str) -> None:
@@ -44,8 +46,8 @@ class CaptureAnalyzer:
         if sr_spk != sr_res:
             raise ValueError(f"Sample rates différents ({sr_spk} vs {sr_res})")
 
-        freqs, resp_spk = self._frequency_response(spk, sr_spk)
-        _, resp_res = self._frequency_response(res, sr_res)
+        freqs, resp_spk = self._frequency_response(spk, sr_spk, nperseg=self.nperseg)
+        _, resp_res = self._frequency_response(res, sr_res, nperseg=self.nperseg)
         diff = resp_spk - resp_res
 
         self.results[label] = {
@@ -82,7 +84,10 @@ class CaptureAnalyzer:
 
         from scipy.ndimage import gaussian_filter1d
 
-        smoothed = gaussian_filter1d(data["difference"], sigma=5)
+        if self.smooth_sigma > 0:
+            smoothed = gaussian_filter1d(data["difference"], sigma=self.smooth_sigma)
+        else:
+            smoothed = data["difference"]
         axes[2].semilogx(freqs, data["difference"], alpha=0.3, label="Original", color="red")
         axes[2].semilogx(freqs, smoothed, label="Lissée", color="darkred", linewidth=2)
         axes[2].set_xlabel("Fréquence (Hz)")
@@ -139,7 +144,10 @@ class CaptureAnalyzer:
         else:
             raise ValueError("mode doit être 'mean', 'median' ou 'reference'")
 
-        smoothed = gaussian_filter1d(aggregate, sigma=5)
+        if self.smooth_sigma > 0:
+            smoothed = gaussian_filter1d(aggregate, sigma=self.smooth_sigma)
+        else:
+            smoothed = aggregate
         payload = {
             "frequencies": freqs.tolist(),
             "correction_db": smoothed.tolist(),
@@ -200,6 +208,18 @@ def main() -> None:
         help="Substring du label à utiliser quand --curve-mode=reference (ex: 'M5 5')",
     )
     parser.add_argument("--no-export", action="store_true", help="N'écrit pas de courbe de correction")
+    parser.add_argument(
+        "--nperseg",
+        type=int,
+        default=4096,
+        help="Taille de fenêtre Welch (plus grand = meilleure résolution fréquence).",
+    )
+    parser.add_argument(
+        "--smooth-sigma",
+        type=float,
+        default=5.0,
+        help="Sigma de lissage (gaussien) sur l'axe fréquence. 0 = pas de lissage.",
+    )
     args = parser.parse_args()
 
     spk_dir = Path(args.spk_dir)
@@ -209,7 +229,7 @@ def main() -> None:
     if not res_dir.exists():
         raise FileNotFoundError(f"Dossier '{res_dir}' introuvable")
 
-    analyzer = CaptureAnalyzer()
+    analyzer = CaptureAnalyzer(nperseg=args.nperseg, smooth_sigma=args.smooth_sigma)
     pairs = find_pairs(spk_dir, res_dir, args.spk_prefix, args.res_prefix)
     if not pairs:
         raise RuntimeError("Aucune paire [Spk]/[Res] trouvée")

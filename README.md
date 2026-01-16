@@ -20,65 +20,61 @@ Pairs share the same suffix, which makes it easy to build lookup tables or scrip
 | Script | Purpose |
 | ------ | ------- |
 | `analyze_captures.py` | Scans `captures/`, matches `[Spk]/[Res]` pairs, plots their spectral deltas, and exports `correction_curve.json`. |
-| `generate_optimal_parametric_eq.py` | Fits ~12-band param EQ settings (`eq_settings.json`) to the averaged correction curve. |
-| `derive_res_to_spk_fir.py` | Builds an optional FIR kernel (`res_to_spk_fir.npz/.wav`) by averaging the complex transfer functions across all pairs. |
-| `apply_eq_with_python.py` | Applies the parametric EQ, the FIR, or both to every `[Res]*.wav` file and exports NAM-compatible WAVs. |
+| `generate_optimal_parametric_eq.py` | Fits an N-band parametric EQ preset (`eq_settings.json`) to a correction curve using the *actual biquad responses*. |
+| `apply_eq_with_python.py` | Applies the parametric EQ to every `[Res]*.wav` file and exports NAM-compatible WAVs. |
 
 ## Suggested Workflow
 
 ### Setup
 
 ```bash
-python3 -m venv .venv
-. .venv/bin/activate
+python3 -m venv venv
+. venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### Reproduce the latest (resonance-focused) pipeline
+### Reproduce the latest (parametric-only, resonance-focused) pipeline
 
-This is the exact flow used for the latest “best fit” exports (prioritizes the `M5_5` capture resonance around ~94 Hz while still averaging the FIR across all pairs).
+This is the exact flow used for the latest **parametric-only** exports (prioritizes the `M5_5` capture resonance around ~94 Hz).
 
 ```bash
 # 1) Analyze capture pairs and export a correction curve from the desired reference pair
-#    (we match by substring inside the label; here it targets the file with “M5 5”)
+#    High-res + no smoothing keeps the 94 Hz resonance intact in the target curve.
 python3 analyze_captures.py \
 	--spk-dir captures --res-dir captures \
 	--spk-prefix "[Spk]" --res-prefix "[Res]" \
 	--output-dir docs \
-	--curve-out correction_curve.json \
-	--curve-mode reference --curve-reference "M5 5"
+	--curve-out correction_curve_ref_m5_5_hi_res.json \
+	--curve-mode reference --curve-reference "M5 5" \
+	--nperseg 16384 \
+	--smooth-sigma 0
 
 # 2) Fit the parametric EQ from that curve
-python3 generate_optimal_parametric_eq.py
+#    - 18 bands gives enough flexibility to match both the low resonance and the highs.
+#    - focus-strength > 1 prioritizes matching 70–140 Hz.
+python3 generate_optimal_parametric_eq.py \
+	--curve correction_curve_ref_m5_5_hi_res.json \
+	--n-bands 18 \
+	--focus-low 70 --focus-high 140 --focus-strength 4 \
+	--output eq_settings_param_only_18_biquadfit_ref_m5_5_hires_focus_v2.json
 
-# 3) Derive a residual FIR *after* applying the EQ (prevents double-correction)
-#    + focus more strongly on 70–140 Hz to better preserve the low-frequency resonance
-python3 derive_res_to_spk_fir.py \
-	--captures captures \
-	--fir-length 4096 \
-	--pre-eq-config eq_settings.json \
-	--focus-low 70 --focus-high 140 --focus-strength 1.8 \
-	--output res_to_spk_fir_residual.npz
-
-# 4) Apply param EQ + residual FIR to every [Res] capture
+# 3) Apply param EQ to every [Res] capture
 python3 apply_eq_with_python.py \
 	--input-dir captures \
-	--output-dir nam_ready_best \
-	--mode both \
-	--fir-path res_to_spk_fir_residual.npz
+	--output-dir nam_ready_param_only_18_biquadfit_ref_m5_5_hires_focus_v2 \
+	--eq-config eq_settings_param_only_18_biquadfit_ref_m5_5_hires_focus_v2.json
 
-# 5) (Optional) Re-analyze corrected vs speaker references
+# 4) (Optional) Re-analyze corrected vs speaker references
 python3 analyze_captures.py \
-	--spk-dir captures --res-dir nam_ready_best \
+	--spk-dir captures --res-dir nam_ready_param_only_18_biquadfit_ref_m5_5_hires_focus_v2 \
 	--spk-prefix "[Spk]" --res-prefix "[Res_PyEQ]" \
 	--output-dir docs \
-	--tag best_resfocus_weighted \
+	--tag param_only_18_biquadfit_ref_m5_5_hires_focus_v2 \
 	--no-export
 ```
 
 Notes:
 
-- You may see: `firwin2 requiert un nombre impair de taps — utilisation de 4097 au lieu de 4096.` This is expected: `firwin2` requires an odd tap count; the script auto-bumps the value.
 - `apply_eq_with_python.py` writes 24-bit PCM WAV (format 1). It also RMS-matches by default; pass `--no-rms-match` to disable.
 
 ### Generic workflow (baseline)
@@ -90,12 +86,8 @@ python3 analyze_captures.py
 # 2. Calculer le preset EQ paramétrique
 python3 generate_optimal_parametric_eq.py
 
-# 3. (Optionnel) Calculer un FIR moyen
-python3 derive_res_to_spk_fir.py --fir-length 4096 --output res_to_spk_fir.npz
-
-# 4. Appliquer la correction aux captures résistives
-python3 apply_eq_with_python.py --mode param            # param EQ seul
-python3 apply_eq_with_python.py --mode both --fir-path res_to_spk_fir.npz  # EQ + FIR
+# 3. Appliquer la correction aux captures résistives
+python3 apply_eq_with_python.py
 ```
 
 The output folder defaults to `nam_ready/` and contains `[Res_PyEQ] ... .wav` files encoded as 24-bit PCM (format 1), ready for training. Pass `--no-rms-match` if you need to preserve the raw gain change introduced by the filters.
@@ -107,4 +99,4 @@ The output folder defaults to `nam_ready/` and contains `[Res_PyEQ] ... .wav` fi
 3. **Level matching** — Preserve the RMS of the original resistive capture to keep the power-amp dynamics consistent. If your toolchain changes level, normalize the corrective output back to the source RMS before exporting.
 4. **Validation** — Before launching a long training run, spot-check at least one preset: load `[Spk]`, your corrected `[Res]`, and confirm they null reasonably (low RMSE or ESR).
 5. **Archiving** — Keep intermediate renders (e.g., corrected `[Res]` files) outside this repo if you need them, so the dataset here stays clean.
-6. **Metadata** — Keep `eq_settings.json`, `correction_curve.json`, and any FIR kernels under version control so you can regenerate identical training targets later.
+6. **Metadata** — Keep `eq_settings.json` + your chosen `correction_curve*.json` under version control so you can regenerate identical training targets later.

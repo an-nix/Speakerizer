@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Applique la correction [Res] → [Spk] sans dépendre de SoX."""
+"""Applique la correction [Res] → [Spk] sans dépendre de SoX.
+
+Parametric EQ only (FIR support removed).
+"""
 
 from __future__ import annotations
 
@@ -11,7 +14,7 @@ from typing import Iterable, Optional, Tuple
 
 import numpy as np
 from scipy.io import wavfile
-from scipy.signal import fftconvolve, sosfilt
+from scipy.signal import sosfilt
 
 PCM24_MAX = 2 ** 23 - 1
 PCM24_MIN = -2 ** 23
@@ -116,34 +119,10 @@ def load_audio(path: Path) -> tuple[int, np.ndarray]:
     return sr, data.astype(np.float64) / (norm + 1e-12)
 
 
-def load_fir_kernel(path: Path) -> Tuple[int, np.ndarray]:
-    suffix = path.suffix.lower()
-    if suffix == ".npz":
-        payload = np.load(path)
-        kernel = payload["kernel"].astype(np.float64)
-        sr = int(payload["sample_rate"])
-    elif suffix == ".wav":
-        sr, kernel = wavfile.read(path)
-        if kernel.ndim > 1:
-            kernel = kernel.mean(axis=1)
-        kernel = kernel.astype(np.float64)
-        kernel /= (np.max(np.abs(kernel)) or 1.0)
-    else:
-        raise ValueError("Utilisez un fichier .npz ou .wav pour le FIR")
-    kernel /= np.sum(np.abs(kernel)) + 1e-12
-    return sr, kernel
-
-
 def apply_param_eq(audio: np.ndarray, sos: Optional[np.ndarray]) -> np.ndarray:
     if sos is None:
         return audio
     return sosfilt(sos, audio)
-
-
-def apply_fir(audio: np.ndarray, kernel: Optional[np.ndarray]) -> np.ndarray:
-    if kernel is None:
-        return audio
-    return fftconvolve(audio, kernel, mode="same")
 
 
 def process_file(
@@ -151,7 +130,6 @@ def process_file(
     output_dir: Path,
     target_sr: int,
     sos: Optional[np.ndarray],
-    fir_kernel: Optional[np.ndarray],
     rms_match: bool,
 ) -> Path:
     sr, audio = load_audio(path)
@@ -160,7 +138,6 @@ def process_file(
 
     baseline_rms = np.sqrt(np.mean(audio ** 2)) + 1e-12
     transformed = apply_param_eq(audio, sos)
-    transformed = apply_fir(transformed, fir_kernel)
     if rms_match:
         new_rms = np.sqrt(np.mean(transformed ** 2)) + 1e-12
         transformed *= baseline_rms / new_rms
@@ -172,13 +149,11 @@ def process_file(
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Applique une correction paramétrique/FIR aux captures [Res]")
+    parser = argparse.ArgumentParser(description="Applique une correction paramétrique aux captures [Res]")
     parser.add_argument("--input-dir", default="captures", help="Dossier d'entrée")
     parser.add_argument("--pattern", default="[Res]*.wav", help="Motif de fichiers")
     parser.add_argument("--output-dir", default="nam_ready", help="Dossier de sortie")
     parser.add_argument("--eq-config", default="eq_settings.json", help="Paramètres EQ paramétrique")
-    parser.add_argument("--mode", choices=["param", "fir", "both"], default="param", help="Chaîne de traitement")
-    parser.add_argument("--fir-path", help="Fichier FIR (.npz ou .wav)")
     parser.add_argument("--no-rms-match", action="store_true", help="Désactive l'alignement RMS")
     return parser.parse_args()
 
@@ -191,28 +166,12 @@ def main() -> None:
     if not input_files:
         raise FileNotFoundError("Aucun fichier [Res] trouvé")
 
-    sos: Optional[np.ndarray] = None
-    fir_kernel: Optional[np.ndarray] = None
-    target_sr: Optional[int] = None
-
-    if args.mode in {"param", "both"}:
-        config_path = Path(args.eq_config)
-        if not config_path.exists():
-            raise FileNotFoundError("eq_settings.json manquant. Lancez generate_optimal_parametric_eq.py")
-        eq_config = json.loads(config_path.read_text())
-        sos = build_filterbank(eq_config)
-        target_sr = int(eq_config["sample_rate"])
-
-    if args.mode in {"fir", "both"}:
-        if not args.fir_path:
-            raise ValueError("--fir-path requis pour le mode FIR")
-        fir_sr, fir_kernel = load_fir_kernel(Path(args.fir_path))
-        target_sr = target_sr or fir_sr
-        if fir_sr != target_sr:
-            raise ValueError("Le FIR et l'EQ n'utilisent pas le même sample rate")
-
-    if target_sr is None:
-        target_sr = 48000  # fallback si FIR seul fourni via WAV sans metadata
+    config_path = Path(args.eq_config)
+    if not config_path.exists():
+        raise FileNotFoundError("eq_settings.json manquant. Lancez generate_optimal_parametric_eq.py")
+    eq_config = json.loads(config_path.read_text())
+    sos = build_filterbank(eq_config)
+    target_sr = int(eq_config["sample_rate"])
 
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -227,8 +186,7 @@ def main() -> None:
             wav_path,
             output_dir,
             target_sr,
-            sos if args.mode in {"param", "both"} else None,
-            fir_kernel if args.mode in {"fir", "both"} else None,
+            sos,
             rms_match=not args.no_rms_match,
         )
         with wave.open(str(out_file), "rb") as wav:

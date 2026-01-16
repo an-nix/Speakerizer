@@ -1,6 +1,0 @@
-{
-  "sample_rate": 48000,
-  "kernel_length": 2049,
-  "npz": "res_to_spk_fir.npz",
-  "wav": "res_to_spk_fir.wav"
-}
