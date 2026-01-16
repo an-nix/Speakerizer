@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Analyse les différences entre captures [Res] et [Spk] pour NAM."""
+"""Analyze differences between [Res] and [Spk] captures for NAM."""
 
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ class CaptureAnalyzer:
         return freqs, 10 * np.log10(psd + 1e-12)
 
     def compare_pair(self, spk_file: Path, res_file: Path, label: str) -> None:
-        print(f"\n{'=' * 70}\nAnalyse: {label}\n{'=' * 70}")
+        print(f"\n{'=' * 70}\nAnalysis: {label}\n{'=' * 70}")
         sr_spk, spk = self._load_capture(spk_file)
         sr_res, res = self._load_capture(res_file)
         if sr_spk != sr_res:
@@ -57,9 +57,8 @@ class CaptureAnalyzer:
             "difference": diff,
             "sample_rate": sr_spk,
         }
-
         print(
-            f"Différence: moyenne {np.mean(diff):+.2f} dB | médiane {np.median(diff):+.2f} dB | "
+            f"Difference: mean {np.mean(diff):+.2f} dB | median {np.median(diff):+.2f} dB | "
             f"std {np.std(diff):+.2f} dB"
         )
 
@@ -69,10 +68,10 @@ class CaptureAnalyzer:
         data = self.results[label]
         freqs = data["freqs"]
         fig, axes = plt.subplots(3, 1, figsize=(12, 10))
-        fig.suptitle(f"Analyse: {label}", fontsize=14, fontweight="bold")
+        fig.suptitle(f"Analysis: {label}", fontsize=14, fontweight="bold")
 
-        axes[0].semilogx(freqs, data["speaker_response"], label="Haut-parleur", linewidth=2)
-        axes[0].semilogx(freqs, data["load_response"], label="Charge résistive", linewidth=2)
+        axes[0].semilogx(freqs, data["speaker_response"], label="Speaker", linewidth=2)
+        axes[0].semilogx(freqs, data["load_response"], label="Resistive load", linewidth=2)
         axes[0].set_ylabel("Amplitude (dB)")
         axes[0].grid(True, alpha=0.3)
         axes[0].legend()
@@ -89,7 +88,7 @@ class CaptureAnalyzer:
         else:
             smoothed = data["difference"]
         axes[2].semilogx(freqs, data["difference"], alpha=0.3, label="Original", color="red")
-        axes[2].semilogx(freqs, smoothed, label="Lissée", color="darkred", linewidth=2)
+        axes[2].semilogx(freqs, smoothed, label="Smoothed", color="darkred", linewidth=2)
         axes[2].set_xlabel("Fréquence (Hz)")
         axes[2].set_ylabel("Δ (dB)")
         axes[2].grid(True, alpha=0.3)
@@ -102,11 +101,11 @@ class CaptureAnalyzer:
         fig.tight_layout(rect=(0, 0, 1, 0.97))
         fig.savefig(output, dpi=300)
         plt.close(fig)
-        print(f"Graphique sauvegardé: {output}")
+        print(f"Plot saved: {output}")
 
     def export_correction(self, destination: Path, mode: str = "mean", reference: str | None = None) -> None:
         if not self.results:
-            raise RuntimeError("Aucun résultat à exporter")
+            raise RuntimeError("No results to export")
 
         from scipy.ndimage import gaussian_filter1d
 
@@ -127,20 +126,20 @@ class CaptureAnalyzer:
 
         if mode == "reference":
             if not reference:
-                raise ValueError("reference requis quand mode='reference'")
+                raise ValueError("reference required when mode='reference'")
             matches = [lbl for lbl in labels if reference.lower() in lbl.lower()]
             if not matches:
-                raise KeyError(f"Aucun label ne correspond à '{reference}'. Labels: {labels}")
+                raise KeyError(f"No label matches '{reference}'. Labels: {labels}")
             if len(matches) > 1:
-                raise KeyError(f"Plusieurs labels correspondent à '{reference}': {matches}")
+                raise KeyError(f"Multiple labels match '{reference}': {matches}")
             aggregate = self.results[matches[0]]["difference"]
-            desc = f"Courbe (reference={matches[0]}) [Res] → [Spk]"
+            desc = f"Curve (reference={matches[0]}) [Res] → [Spk]"
         elif mode == "mean":
             aggregate = np.mean(diff_stack, axis=0)
-            desc = "Courbe moyenne (mean) [Res] → [Spk]"
+            desc = "Mean curve (mean) [Res] → [Spk]"
         elif mode == "median":
             aggregate = np.median(diff_stack, axis=0)
-            desc = "Courbe moyenne (median) [Res] → [Spk]"
+            desc = "Median curve (median) [Res] → [Spk]"
         else:
             raise ValueError("mode doit être 'mean', 'median' ou 'reference'")
 
@@ -156,7 +155,7 @@ class CaptureAnalyzer:
             "source_pairs": labels,
         }
         destination.write_text(json.dumps(payload, indent=2))
-        print(f"Courbe exportée → {destination} ({mode}, {len(labels)} paires)")
+        print(f"Curve exported -> {destination} ({mode}, {len(labels)} pairs)")
 
 
 def _escape_prefix(prefix: str) -> str:
@@ -193,32 +192,32 @@ def find_pairs(
 def main() -> None:
     import argparse
 
-    parser = argparse.ArgumentParser(description="Analyse des paires [Spk]/[Res]")
+    parser = argparse.ArgumentParser(description="Analyze [Spk]/[Res] pairs")
     parser.add_argument("--spk-dir", default="data", help="Dossier contenant les fichiers [Spk]")
     parser.add_argument("--res-dir", default="data", help="Dossier contenant les fichiers [Res]")
-    parser.add_argument("--spk-prefix", default="[Spk]", help="Préfixe des fichiers haut-parleur")
-    parser.add_argument("--res-prefix", default="[Res]", help="Préfixe des fichiers charge")
-    parser.add_argument("--output-dir", default="docs", help="Dossier de sortie pour les graphes")
-    parser.add_argument("--tag", default="", help="Suffixe optionnel pour distinguer les sorties")
-    parser.add_argument("--curve-out", default="correction_curve.json", help="Fichier de sortie pour la courbe moyenne")
-    parser.add_argument("--curve-mode", choices=["mean", "median", "reference"], default="mean", help="Agrégation de la courbe")
+    parser.add_argument("--spk-prefix", default="[Spk]", help="Speaker file prefix")
+    parser.add_argument("--res-prefix", default="[Res]", help="Load file prefix")
+    parser.add_argument("--output-dir", default="docs", help="Output folder for plots")
+    parser.add_argument("--tag", default="", help="Optional suffix to distinguish outputs")
+    parser.add_argument("--curve-out", default="correction_curve.json", help="Output file for aggregated curve")
+    parser.add_argument("--curve-mode", choices=["mean", "median", "reference"], default="mean", help="Curve aggregation method")
     parser.add_argument(
         "--curve-reference",
         default=None,
-        help="Substring du label à utiliser quand --curve-mode=reference (ex: 'M5 5')",
+        help="Substring of label to use when --curve-mode=reference (e.g. 'M5 5')",
     )
-    parser.add_argument("--no-export", action="store_true", help="N'écrit pas de courbe de correction")
+    parser.add_argument("--no-export", action="store_true", help="Do not write a correction curve JSON")
     parser.add_argument(
         "--nperseg",
         type=int,
         default=4096,
-        help="Taille de fenêtre Welch (plus grand = meilleure résolution fréquence).",
+        help="Welch window size (larger = better frequency resolution).",
     )
     parser.add_argument(
         "--smooth-sigma",
         type=float,
         default=5.0,
-        help="Sigma de lissage (gaussien) sur l'axe fréquence. 0 = pas de lissage.",
+        help="Gaussian smoothing sigma on the frequency axis. 0 = no smoothing.",
     )
     args = parser.parse_args()
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Applique la correction [Res] → [Spk] sans dépendre de SoX.
+"""Apply the [Res] → [Spk] correction without relying on SoX.
 
 Parametric EQ only (FIR support removed).
 """
@@ -18,6 +18,40 @@ from scipy.signal import sosfilt
 
 PCM24_MAX = 2 ** 23 - 1
 PCM24_MIN = -2 ** 23
+
+
+def _escape_glob_brackets(pattern: str) -> str:
+    """Escape '[' and ']' for pathlib glob patterns (treat them literally)."""
+    # IMPORTANT: do this in a single pass.
+    # Using chained `replace()` corrupts the pattern because the inserted
+    # escape sequence itself contains brackets.
+    escaped: list[str] = []
+    for ch in pattern:
+        if ch == "[":
+            escaped.append("[[]")
+        elif ch == "]":
+            escaped.append("[]]")
+        else:
+            escaped.append(ch)
+    return "".join(escaped)
+
+
+def _inject_pyeq_tag(filename: str) -> str:
+    """Replace a leading [Tag] with [Tag_PyEQ].
+
+    Examples:
+      [Res] foo.wav   -> [Res_PyEQ] foo.wav
+      [-6Db] foo.wav  -> [-6Db_PyEQ] foo.wav
+    """
+    if not filename.startswith("["):
+        return filename
+    end = filename.find("]")
+    if end == -1:
+        return filename
+    tag = filename[: end + 1]
+    if tag.endswith("_PyEQ]"):
+        return filename
+    return f"{tag[:-1]}_PyEQ]{filename[end+1:]}"
 
 
 def db_to_a(gain_db: float) -> float:
@@ -77,7 +111,7 @@ def build_filterbank(eq_config: dict) -> np.ndarray:
         elif eq_type == "high shelf":
             sos.append(shelf_sos(freq, gain, fs, mode="high"))
         else:
-            raise ValueError(f"Filtre non supporté: {band['type']}")
+            raise ValueError(f"Unsupported filter type: {band['type']}")
     return np.vstack(sos)
 
 
@@ -134,7 +168,7 @@ def process_file(
 ) -> Path:
     sr, audio = load_audio(path)
     if sr != target_sr:
-        raise ValueError(f"Sample rate {sr} Hz inattendu pour {path.name} (attendu {target_sr} Hz)")
+        raise ValueError(f"Unexpected sample rate {sr} Hz for {path.name} (expected {target_sr} Hz)")
 
     baseline_rms = np.sqrt(np.mean(audio ** 2)) + 1e-12
     transformed = apply_param_eq(audio, sos)
@@ -142,33 +176,33 @@ def process_file(
         new_rms = np.sqrt(np.mean(transformed ** 2)) + 1e-12
         transformed *= baseline_rms / new_rms
 
-    out_name = path.name.replace("[Res]", "[Res_PyEQ]")
+    out_name = _inject_pyeq_tag(path.name)
     out_path = output_dir / out_name
     write_pcm24(out_path, target_sr, transformed)
     return out_path
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Applique une correction paramétrique aux captures [Res]")
-    parser.add_argument("--input-dir", default="data", help="Dossier d'entrée")
-    parser.add_argument("--pattern", default="[Res]*.wav", help="Motif de fichiers")
-    parser.add_argument("--output-dir", default="nam_ready", help="Dossier de sortie")
-    parser.add_argument("--eq-config", default="eq_settings.json", help="Paramètres EQ paramétrique")
-    parser.add_argument("--no-rms-match", action="store_true", help="Désactive l'alignement RMS")
+    parser = argparse.ArgumentParser(description="Apply a parametric EQ to [Res] captures")
+    parser.add_argument("--input-dir", default="data", help="Input folder")
+    parser.add_argument("--pattern", default="[Res]*.wav", help="File glob pattern (e.g. '[Res]*.wav')")
+    parser.add_argument("--output-dir", default="nam_ready", help="Output folder")
+    parser.add_argument("--eq-config", default="eq_settings.json", help="Parametric EQ JSON configuration")
+    parser.add_argument("--no-rms-match", action="store_true", help="Disable RMS matching (preserve filter level change)")
     return parser.parse_args()
 
 
 def main() -> None:
     args = parse_args()
-    pattern = args.pattern.replace("[Res]", "[[]Res[]]")
+    pattern = _escape_glob_brackets(args.pattern)
     input_files: Iterable[Path] = sorted(Path(args.input_dir).glob(pattern))
     input_files = [p for p in input_files if p.is_file()]
     if not input_files:
-        raise FileNotFoundError("Aucun fichier [Res] trouvé")
+        raise FileNotFoundError(f"No files matched the pattern: {args.pattern}")
 
     config_path = Path(args.eq_config)
     if not config_path.exists():
-        raise FileNotFoundError("eq_settings.json manquant. Lancez generate_optimal_parametric_eq.py")
+        raise FileNotFoundError("eq_settings.json missing. Run generate_optimal_parametric_eq.py")
     eq_config = json.loads(config_path.read_text())
     sos = build_filterbank(eq_config)
     target_sr = int(eq_config["sample_rate"])
@@ -193,7 +227,7 @@ def main() -> None:
             duration = wav.getnframes() / wav.getframerate()
             print(f"  ✓ {out_file.name} | {duration:.2f}s @ {wav.getframerate()} Hz | fmt=1")
 
-    print(f"\nFichiers sauvegardés dans {output_dir}/")
+    print(f"\nFiles saved in {output_dir}/")
 
 
 if __name__ == "__main__":

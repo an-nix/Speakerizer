@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Génère un EQ paramétrique pour transformer [Res] → [Spk].
+"""Generate a parametric EQ to transform [Res] → [Spk].
 
 This version fits gains using the *actual* biquad (SOS) magnitude responses
-implemented in apply_eq_with_python.py, instead of a synthetic Gaussian/shelf
-approximation. This helps increase the number of bands while keeping the 94 Hz
-resonance matching stable.
+implemented in `apply_eq_with_python.py`, instead of a synthetic Gaussian/shelf
+approximation. This increases the number of usable bands while keeping the
+~94 Hz resonance match stable.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ HIGH_ANCHORS = [5600, 8004, 10000, 12000, 14000, 16000]
 
 def build_anchors(n_bands: int) -> list[float]:
     if n_bands < 4:
-        raise ValueError("n_bands doit être >= 4")
+        raise ValueError("n_bands must be >= 4")
     # Always include endpoints so shelves land where intended.
     anchors: list[float] = [LOW_ANCHORS[0]]
     remaining = n_bands - 2
@@ -61,7 +61,7 @@ def build_anchors(n_bands: int) -> list[float]:
 
 def load_curve(path: Path) -> tuple[np.ndarray, np.ndarray]:
     if not path.exists():
-        raise FileNotFoundError("correction_curve.json manquant. Lancez analyze_captures.py d'abord.")
+        raise FileNotFoundError("correction_curve.json missing. Run analyze_captures.py first.")
     data = json.loads(path.read_text())
     return np.asarray(data["frequencies"], dtype=np.float64), np.asarray(data["correction_db"], dtype=np.float64)
 
@@ -89,11 +89,11 @@ def choose_indices(freqs: np.ndarray, n_bands: int) -> list[int]:
                     idx = right
                     break
             if idx is None:
-                raise RuntimeError("Impossible de sélectionner des indices uniques")
+                raise RuntimeError("Unable to select unique indices")
         used.add(idx)
         indices.append(int(idx))
     if len(indices) < 3:
-        raise RuntimeError("Pas assez de bandes sélectionnées")
+        raise RuntimeError("Not enough bands selected")
     return sorted(indices)
 
 
@@ -164,7 +164,7 @@ def band_response_db(band: dict, gain_db: float, freqs_hz: np.ndarray, sample_ra
     elif band_type == "high shelf":
         sos = shelf_sos(f0, gain_db, sample_rate, mode="high")
     else:
-        raise ValueError(f"Type inconnu: {band['type']}")
+        raise ValueError(f"Unknown type: {band['type']}")
 
     w = 2 * np.pi * np.clip(freqs_hz / sample_rate, 0.0, 0.499999)
     _, h = signal.sosfreqz(sos.reshape(1, 6), worN=w)
@@ -194,7 +194,7 @@ def solve_gains_iterative(
     gains = np.zeros(n, dtype=np.float64)
     w = np.asarray(weights, dtype=np.float64)
     if w.shape != freqs_hz.shape:
-        raise ValueError("weights doit avoir la même forme que freqs_hz")
+        raise ValueError("weights must have the same shape as freqs_hz")
     w = w / (np.max(w) + 1e-12)
 
     for _ in range(max(1, int(iters))):
@@ -227,46 +227,46 @@ def solve_gains_iterative(
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Génère un EQ paramétrique pour transformer [Res] → [Spk].")
-    parser.add_argument("--curve", default="correction_curve.json", help="Courbe de correction source")
+    parser = argparse.ArgumentParser(description="Generate a parametric EQ to transform [Res] → [Spk].")
+    parser.add_argument("--curve", default="correction_curve.json", help="Source correction curve JSON")
     parser.add_argument(
         "--band-counts",
         default="8,10,12,14,16,18,20",
-        help="Liste de nombres de bandes à tester (séparés par des virgules)",
+        help="Comma-separated list of band counts to test (e.g. 8,10,12)",
     )
     parser.add_argument(
         "--n-bands",
         type=int,
         default=None,
-        help="Force un nombre de bandes (ignore --band-counts)",
+        help="Force a single band count (overrides --band-counts)",
     )
     parser.add_argument(
         "--l2",
         type=float,
         default=0.05,
-        help="Regularisation L2 (ridge) pour stabiliser les gains.",
+        help="L2 (ridge) regularization to stabilise gains.",
     )
     parser.add_argument(
         "--iters",
         type=int,
         default=4,
-        help="Nombre d'itérations d'optimisation (Gauss-Newton).",
+        help="Number of optimization iterations (Gauss-Newton).",
     )
     parser.add_argument(
         "--max-gain",
         type=float,
         default=12.0,
-        help="Clip des gains (dB) pour rester NAM-friendly.",
+        help="Clamp gains (dB) to remain NAM-friendly.",
     )
-    parser.add_argument("--focus-low", type=float, default=70.0, help="Borne basse de la zone à prioriser (Hz).")
-    parser.add_argument("--focus-high", type=float, default=140.0, help="Borne haute de la zone à prioriser (Hz).")
+    parser.add_argument("--focus-low", type=float, default=70.0, help="Lower bound of focus priority band (Hz).")
+    parser.add_argument("--focus-high", type=float, default=140.0, help="Upper bound of focus priority band (Hz).")
     parser.add_argument(
         "--focus-strength",
         type=float,
         default=1.0,
-        help="Multiplicateur de poids dans la zone [focus-low, focus-high].",
+        help="Weight multiplier inside [focus-low, focus-high] band",
     )
-    parser.add_argument("--output", default="eq_settings.json", help="Fichier de sortie")
+    parser.add_argument("--output", default="eq_settings.json", help="Output EQ JSON file")
     return parser.parse_args()
 
 
@@ -306,7 +306,7 @@ def main() -> None:
             lo = float(args.focus_low)
             hi = float(args.focus_high)
             if hi <= lo:
-                raise ValueError("focus-high doit être > focus-low")
+                raise ValueError("focus-high must be > focus-low")
             focus = (freqs >= lo) & (freqs <= hi)
             weights[focus] *= float(args.focus_strength)
 
@@ -323,7 +323,7 @@ def main() -> None:
         )
         response = total_response_db(bands, gains, freqs, sample_rate)
         rms = float(np.sqrt(np.mean((correction - response) ** 2)))
-        print(f"{len(bands):2d} bandes → erreur RMS {rms:.3f} dB")
+        print(f"{len(bands):2d} bands -> RMS error {rms:.3f} dB")
         if rms < best_error:
             best_error = rms
             for b, g in zip(bands, gains, strict=True):
@@ -335,9 +335,9 @@ def main() -> None:
 
     payload = {"bands": best_bands, "sample_rate": 48000, "description": "Parametric EQ to transform [Res] to [Spk]"}
     Path(args.output).write_text(json.dumps(payload, indent=2))
-    print(f"\nEq sauvegardé → {args.output}\n")
-    print("Bande | Fréquence | Gain       | Type       | Q")
-    print("----- | ---------- | ---------- | ---------- | ----")
+    print(f"\nEQ saved -> {args.output}\n")
+    print("Band | Frequency  | Gain       | Type       | Q")
+    print("---- | ---------- | ---------- | ---------- | ----")
     for idx, band in enumerate(best_bands, 1):
         print(format_band(idx, band))
 
