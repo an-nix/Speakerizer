@@ -159,12 +159,25 @@ def apply_param_eq(audio: np.ndarray, sos: Optional[np.ndarray]) -> np.ndarray:
     return sosfilt(sos, audio)
 
 
+def apply_peak_headroom(audio: np.ndarray, headroom_db: Optional[float]) -> np.ndarray:
+    if headroom_db is None:
+        return audio
+    peak = float(np.max(np.abs(audio)))
+    if peak <= 0:
+        return audio
+    target = 10 ** (-headroom_db / 20.0)
+    if peak <= target:
+        return audio
+    return audio * (target / peak)
+
+
 def process_file(
     path: Path,
     output_dir: Path,
     target_sr: int,
     sos: Optional[np.ndarray],
     rms_match: bool,
+    peak_headroom_db: Optional[float],
 ) -> Path:
     sr, audio = load_audio(path)
     if sr != target_sr:
@@ -175,6 +188,7 @@ def process_file(
     if rms_match:
         new_rms = np.sqrt(np.mean(transformed ** 2)) + 1e-12
         transformed *= baseline_rms / new_rms
+    transformed = apply_peak_headroom(transformed, peak_headroom_db)
 
     out_name = _inject_pyeq_tag(path.name)
     out_path = output_dir / out_name
@@ -189,6 +203,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output-dir", default="nam_ready", help="Output folder")
     parser.add_argument("--eq-config", default="eq_settings.json", help="Parametric EQ JSON configuration")
     parser.add_argument("--no-rms-match", action="store_true", help="Disable RMS matching (preserve filter level change)")
+    parser.add_argument(
+        "--peak-headroom-db",
+        type=float,
+        default=None,
+        help="Peak-normalize to this headroom (dBFS). Example: 1.0 keeps peaks <= -1 dBFS.",
+    )
     return parser.parse_args()
 
 
@@ -222,6 +242,7 @@ def main() -> None:
             target_sr,
             sos,
             rms_match=not args.no_rms_match,
+            peak_headroom_db=args.peak_headroom_db,
         )
         with wave.open(str(out_file), "rb") as wav:
             duration = wav.getnframes() / wav.getframerate()

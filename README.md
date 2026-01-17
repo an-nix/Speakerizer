@@ -62,7 +62,8 @@ python3 generate_optimal_parametric_eq.py \
 python3 apply_eq_with_python.py \
 	--input-dir data \
 	--output-dir nam_ready_param_only \
-	--eq-config eq_settings.json
+	--eq-config eq_settings.json \
+	--peak-headroom-db 1.0
 
 # 4) (Optional) Re-analyze corrected vs speaker references
 python3 analyze_captures.py \
@@ -76,6 +77,7 @@ python3 analyze_captures.py \
 Notes:
 
 - `apply_eq_with_python.py` writes 24-bit PCM WAV (format 1). It also RMS-matches by default; pass `--no-rms-match` to disable.
+- To avoid clipping after EQ boosts, pass `--peak-headroom-db 1.0` (or any value) to peak-normalize with headroom. This scales the whole file so the max peak is at or below the specified dBFS.
 
 ### Generic workflow (baseline)
 
